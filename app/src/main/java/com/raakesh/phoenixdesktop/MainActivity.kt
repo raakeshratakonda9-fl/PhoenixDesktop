@@ -4,7 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import com.raakesh.phoenixdesktop.feature.home.HomeScreen
+import com.raakesh.phoenixdesktop.feature.diagnostics.DiagnosticsScreen
 import com.raakesh.phoenixdesktop.ui.theme.PhoenixDesktopTheme
 
 class MainActivity : ComponentActivity() {
@@ -16,7 +16,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             PhoenixDesktopTheme {
-                HomeScreen()
+                DiagnosticsScreen()
             }
         }
     }
