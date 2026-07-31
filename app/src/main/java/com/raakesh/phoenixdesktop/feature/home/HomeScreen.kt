@@ -17,7 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun HomeScreen() {
+fun HomeScreen(
+    onDiagnosticsClick: () -> Unit
+)  {
 
     Column(
         modifier = Modifier
@@ -54,9 +56,7 @@ fun HomeScreen() {
         Spacer(modifier = Modifier.height(24.dp))
 
         Button(
-            onClick = {
-                // Diagnostics will go here
-            }
+            onClick = onDiagnosticsClick
         ) {
 
             Text("Run Diagnostics")
