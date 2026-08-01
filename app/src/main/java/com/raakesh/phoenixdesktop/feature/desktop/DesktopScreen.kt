@@ -5,8 +5,11 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.BatteryManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.absoluteOffset
@@ -40,6 +43,20 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.verticalScroll
+import androidx.documentfile.provider.DocumentFile
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.text.TextStyle
+import android.provider.Settings
+import android.media.AudioManager
+import android.hardware.camera2.CameraManager
+import androidx.compose.material3.Slider
 
 
 @Composable
@@ -88,6 +105,85 @@ fun DesktopScreen() {
     var showBrowserWindow by rememberSaveable { mutableStateOf(false) }
     var showSettingsWindow by rememberSaveable { mutableStateOf(false) }
 
+    // Files browser state
+    var selectedFolderUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var fileList by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
+
+    fun loadFiles(uri: Uri) {
+        fileList = DocumentFile.fromTreeUri(context, uri)?.listFiles()?.toList() ?: emptyList()
+    }
+
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        uri?.let {
+            context.contentResolver.takePersistableUriPermission(
+                it, Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+            selectedFolderUri = it
+            loadFiles(it)
+        }
+    }
+
+    // Browser state
+    var browserUrl by rememberSaveable { mutableStateOf("https://www.google.com") }
+
+    // Settings state
+    val audioManager = remember {
+        context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager
+    }
+    val cameraManager = remember {
+        context.getSystemService(android.content.Context.CAMERA_SERVICE) as CameraManager
+    }
+    val torchCameraId = remember {
+        cameraManager.cameraIdList.firstOrNull() ?: ""
+    }
+
+    var flashlightOn by remember { mutableStateOf(false) }
+    var volumeLevel by remember {
+        mutableStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC))
+    }
+    var brightnessLevel by remember {
+        mutableStateOf(
+            try {
+                Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+            } catch (e: Exception) { 128 }
+        )
+    }
+
+    fun setBrightness(value: Int) {
+        if (Settings.System.canWrite(context)) {
+            Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, value)
+            brightnessLevel = value
+        } else {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                }
+            )
+        }
+    }
+
+    fun setVolume(value: Int) {
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0)
+        volumeLevel = value
+    }
+
+    fun toggleFlashlight() {
+        try {
+            cameraManager.setTorchMode(torchCameraId, !flashlightOn)
+            flashlightOn = !flashlightOn
+        } catch (e: Exception) { }
+    }
+
+    fun openWifiPanel() {
+        context.startActivity(Intent(Settings.Panel.ACTION_WIFI))
+    }
+
+    fun openInternetPanel() {
+        context.startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY))
+    }
+
     // Minimized states
     var filesMinimized by rememberSaveable { mutableStateOf(false) }
     var browserMinimized by rememberSaveable { mutableStateOf(false) }
@@ -132,6 +228,9 @@ fun DesktopScreen() {
     var browserZ by rememberSaveable { mutableStateOf(2f) }
     var settingsZ by rememberSaveable { mutableStateOf(3f) }
 
+    // Focus tracking
+    var focusedWindow by rememberSaveable { mutableStateOf<String?>(null) }
+
     fun bringToFront(window: String) {
         val maxZ = maxOf(filesZ, browserZ, settingsZ) + 1f
 
@@ -140,6 +239,7 @@ fun DesktopScreen() {
             "browser" -> browserZ = maxZ
             "settings" -> settingsZ = maxZ
         }
+        focusedWindow = window
     }
 
     Box(
@@ -208,6 +308,7 @@ fun DesktopScreen() {
                 title = "📁 Files",
                 offset = filesOffset,
                 zIndex = filesZ,
+                isFocused = focusedWindow == "files",
                 onFocus = { bringToFront("files") },
                 onOffsetChange = {
                     filesX = it.x
@@ -216,13 +317,15 @@ fun DesktopScreen() {
                 onMinimize = { filesMinimized = true },
                 onClose = { showFilesWindow = false }
             ) {
-                Text("📂 Downloads")
-                Spacer(Modifier.height(12.dp))
-                Text("📄 Documents")
-                Spacer(Modifier.height(12.dp))
-                Text("🖼 Pictures")
-                Spacer(Modifier.height(12.dp))
-                Text("🎵 Music")
+                FilesWindowContent(
+                    selectedFolderUri = selectedFolderUri,
+                    fileList = fileList,
+                    onPickFolder = { folderPickerLauncher.launch(null) },
+                    onOpenFolder = { uri ->
+                        selectedFolderUri = uri
+                        loadFiles(uri)
+                    }
+                )
             }
         }
 
@@ -237,6 +340,7 @@ fun DesktopScreen() {
                 title = "🌐 Browser",
                 offset = browserOffset,
                 zIndex = browserZ,
+                isFocused = focusedWindow == "browser",
                 onFocus = { bringToFront("browser") },
                 onOffsetChange = {
                     browserX = it.x
@@ -245,11 +349,10 @@ fun DesktopScreen() {
                 onMinimize = { browserMinimized = true },
                 onClose = { showBrowserWindow = false }
             ) {
-                Text("🔎 Search the web")
-                Spacer(Modifier.height(12.dp))
-                Text("📑 Open tabs")
-                Spacer(Modifier.height(12.dp))
-                Text("⭐ Bookmarks")
+                BrowserWindowContent(
+                    url = browserUrl,
+                    onUrlChange = { browserUrl = it }
+                )
             }
         }
 
@@ -264,6 +367,7 @@ fun DesktopScreen() {
                 title = "⚙️ Settings",
                 offset = settingsOffset,
                 zIndex = settingsZ,
+                isFocused = focusedWindow == "settings",
                 onFocus = { bringToFront("settings") },
                 onOffsetChange = {
                     settingsX = it.x
@@ -272,13 +376,19 @@ fun DesktopScreen() {
                 onMinimize = { settingsMinimized = true },
                 onClose = { showSettingsWindow = false }
             ) {
-                Text("🎨 Appearance")
-                Spacer(Modifier.height(12.dp))
-                Text("🔋 Battery")
-                Spacer(Modifier.height(12.dp))
-                Text("📶 Network")
-                Spacer(Modifier.height(12.dp))
-                Text("🤖 Phoenix AI")
+                SettingsWindowContent(
+                    brightnessLevel = brightnessLevel,
+                    onBrightnessChange = { setBrightness(it) },
+                    volumeLevel = volumeLevel,
+                    maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+                    onVolumeChange = { setVolume(it) },
+                    flashlightOn = flashlightOn,
+                    onFlashlightToggle = { toggleFlashlight() },
+                    onWifiClick = { openWifiPanel() },
+                    onInternetClick = { openInternetPanel() },
+                    batteryPercent = batteryPercent,
+                    isCharging = isCharging
+                )
             }
         }
 
@@ -316,6 +426,9 @@ fun DesktopScreen() {
             ) {
 
                 Row(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(
                         if (isLandscape) 22.dp else 18.dp
                     ),
@@ -359,6 +472,8 @@ fun DesktopScreen() {
                     }
                 }
 
+                Spacer(modifier = Modifier.width(12.dp))
+
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(
                         if (isLandscape) 16.dp else 12.dp
@@ -391,6 +506,7 @@ fun PhoenixWindow(
     title: String,
     offset: Offset,
     zIndex: Float,
+    isFocused: Boolean,
     onFocus: () -> Unit,
     onOffsetChange: (Offset) -> Unit,
     onMinimize: () -> Unit,
@@ -417,7 +533,19 @@ fun PhoenixWindow(
                     )
                 }
                 .width(320.dp)
-                .shadow(20.dp, RoundedCornerShape(24.dp))
+                .shadow(
+                    if (isFocused) 28.dp else 20.dp,
+                    RoundedCornerShape(24.dp)
+                )
+                .then(
+                    if (isFocused)
+                        Modifier.border(
+                            2.dp,
+                            MaterialTheme.colorScheme.primary,
+                            RoundedCornerShape(24.dp)
+                        )
+                    else Modifier
+                )
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() }
@@ -458,7 +586,10 @@ fun PhoenixWindow(
                     Text(
                         text = title,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = if (isFocused)
+                            MaterialTheme.colorScheme.primary
+                        else
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -551,6 +682,177 @@ fun RunningAppIcon(
                         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
                     shape = RoundedCornerShape(50)
                 )
+        )
+    }
+}
+
+@Composable
+fun FilesWindowContent(
+    selectedFolderUri: Uri?,
+    fileList: List<DocumentFile>,
+    onPickFolder: () -> Unit,
+    onOpenFolder: (Uri) -> Unit
+) {
+    Column {
+        if (selectedFolderUri == null) {
+            Text("No folder selected", color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "📂 Choose Folder",
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { onPickFolder() }
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 220.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                if (fileList.isEmpty()) {
+                    Text("Empty folder", color = MaterialTheme.colorScheme.onSurface)
+                }
+                fileList.forEach { doc ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = doc.isDirectory) {
+                                doc.uri.let(onOpenFolder)
+                            }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(if (doc.isDirectory) "📁" else "📄")
+                        Spacer(Modifier.width(8.dp))
+                        Text(doc.name ?: "unknown", color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "🔄 Change folder",
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { onPickFolder() }
+            )
+        }
+    }
+}
+
+@Composable
+fun BrowserWindowContent(
+    url: String,
+    onUrlChange: (String) -> Unit
+) {
+    var input by remember { mutableStateOf(url) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicTextField(
+                value = input,
+                onValueChange = { input = it },
+                singleLine = true,
+                textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface),
+                modifier = Modifier
+                    .weight(1f)
+                    .background(
+                        MaterialTheme.colorScheme.background,
+                        RoundedCornerShape(8.dp)
+                    )
+                    .padding(8.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Go",
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable {
+                    val target = if (!input.startsWith("http")) "https://$input" else input
+                    onUrlChange(target)
+                    webViewRef?.loadUrl(target)
+                }
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        AndroidView(
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    webViewClient = WebViewClient()
+                    settings.javaScriptEnabled = true
+                    loadUrl(url)
+                    webViewRef = this
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(240.dp)
+        )
+    }
+}
+
+@Composable
+fun SettingsWindowContent(
+    brightnessLevel: Int,
+    onBrightnessChange: (Int) -> Unit,
+    volumeLevel: Int,
+    maxVolume: Int,
+    onVolumeChange: (Int) -> Unit,
+    flashlightOn: Boolean,
+    onFlashlightToggle: () -> Unit,
+    onWifiClick: () -> Unit,
+    onInternetClick: () -> Unit,
+    batteryPercent: Int,
+    isCharging: Boolean
+) {
+    Column {
+        Text("☀️ Brightness", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Slider(
+            value = brightnessLevel.toFloat(),
+            onValueChange = { onBrightnessChange(it.toInt()) },
+            valueRange = 0f..255f
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        Text("🔊 Volume", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Slider(
+            value = volumeLevel.toFloat(),
+            onValueChange = { onVolumeChange(it.toInt()) },
+            valueRange = 0f..maxVolume.toFloat()
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.clickable { onFlashlightToggle() }
+        ) {
+            Text(if (flashlightOn) "🔦 Flashlight: On" else "🔦 Flashlight: Off",
+                color = MaterialTheme.colorScheme.onSurface)
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(
+                "📶 Wi-Fi",
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { onWifiClick() }
+            )
+            Text(
+                "🌐 Internet",
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { onInternetClick() }
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = "🔋 Battery: $batteryPercent%" + if (isCharging) " (charging)" else "",
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
