@@ -1,5 +1,9 @@
 package com.raakesh.phoenixdesktop.feature.desktop
 
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.os.BatteryManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -12,31 +16,116 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+
 
 @Composable
 fun DesktopScreen() {
 
-    var showFilesWindow by remember { mutableStateOf(false) }
-    var showBrowserWindow by remember { mutableStateOf(false) }
-    var showSettingsWindow by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
 
-    var filesOffset by remember { mutableStateOf(Offset(40f, 80f)) }
-    var browserOffset by remember { mutableStateOf(Offset(140f, 140f)) }
-    var settingsOffset by remember { mutableStateOf(Offset(240f, 200f)) }
+    val isLandscape =
+        configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    var filesZ by remember { mutableStateOf(1f) }
-    var browserZ by remember { mutableStateOf(2f) }
-    var settingsZ by remember { mutableStateOf(3f) }
+    val screenWidth = configuration.screenWidthDp.dp
+    val screenHeight = configuration.screenHeightDp.dp
+
+    // Live clock
+    val time by produceState(initialValue = "") {
+        while (true) {
+            value = SimpleDateFormat("hh:mm:ss a", Locale.getDefault())
+                .format(Date())
+            delay(1000)
+        }
+    }
+
+    // Battery
+    val batteryIntent = remember {
+        context.registerReceiver(
+            null,
+            IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        )
+    }
+
+    val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+    val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+
+    val batteryPercent =
+        if (level != -1 && scale != -1) (level * 100 / scale) else 0
+
+    val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+
+    val isCharging =
+        status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL
+
+    // Window states
+    var showFilesWindow by rememberSaveable { mutableStateOf(false) }
+    var showBrowserWindow by rememberSaveable { mutableStateOf(false) }
+    var showSettingsWindow by rememberSaveable { mutableStateOf(false) }
+
+    // Window positions
+    var filesX by rememberSaveable { mutableStateOf(40f) }
+var filesY by rememberSaveable { mutableStateOf(80f) }
+
+var browserX by rememberSaveable { mutableStateOf(140f) }
+var browserY by rememberSaveable { mutableStateOf(140f) }
+
+var settingsX by rememberSaveable { mutableStateOf(240f) }
+var settingsY by rememberSaveable { mutableStateOf(200f) }
+
+val filesOffset = Offset(filesX, filesY)
+val browserOffset = Offset(browserX, browserY)
+val settingsOffset = Offset(settingsX, settingsY)
+
+    // Keep windows inside screen after orientation changes
+    LaunchedEffect(configuration.orientation) {
+
+        val maxX = (configuration.screenWidthDp - 320).coerceAtLeast(0).toFloat()
+
+        // Approximate window heights
+        val filesMaxY = (configuration.screenHeightDp - 260).coerceAtLeast(0).toFloat()
+        val browserMaxY = (configuration.screenHeightDp - 220).coerceAtLeast(0).toFloat()
+        val settingsMaxY = (configuration.screenHeightDp - 260).coerceAtLeast(0).toFloat()
+
+        filesX = filesX.coerceIn(0f, maxX)
+        filesY = filesY.coerceIn(0f, filesMaxY)
+
+        browserX = browserX.coerceIn(0f, maxX)
+        browserY = browserY.coerceIn(0f, browserMaxY)
+
+        settingsX = settingsX.coerceIn(0f, maxX)
+        settingsY = settingsY.coerceIn(0f, settingsMaxY)
+    }
+
+    // Z order
+    var filesZ by rememberSaveable { mutableStateOf(1f) }
+var browserZ by rememberSaveable { mutableStateOf(2f) }
+var settingsZ by rememberSaveable { mutableStateOf(3f) }
 
     fun bringToFront(window: String) {
         val maxZ = maxOf(filesZ, browserZ, settingsZ) + 1f
@@ -76,41 +165,45 @@ fun DesktopScreen() {
 
                 DesktopIcon(
                     emoji = "📁",
-                    label = "Files",
-                    onClick = {
-                        showFilesWindow = true
-                        bringToFront("files")
-                    }
-                )
+                    label = "Files"
+                ) {
+                    showFilesWindow = true
+                    bringToFront("files")
+                }
 
                 DesktopIcon(
                     emoji = "🌐",
-                    label = "Browser",
-                    onClick = {
-                        showBrowserWindow = true
-                        bringToFront("browser")
-                    }
-                )
+                    label = "Browser"
+                ) {
+                    showBrowserWindow = true
+                    bringToFront("browser")
+                }
 
                 DesktopIcon(
                     emoji = "⚙️",
-                    label = "Settings",
-                    onClick = {
-                        showSettingsWindow = true
-                        bringToFront("settings")
-                    }
-                )
+                    label = "Settings"
+                ) {
+                    showSettingsWindow = true
+                    bringToFront("settings")
+                }
             }
         }
 
-        // Files Window
-        if (showFilesWindow) {
+        // Files
+         AnimatedVisibility(
+            visible = showFilesWindow,
+            enter = fadeIn() + scaleIn(initialScale = 0.92f),
+            exit = fadeOut() + scaleOut(targetScale = 0.92f)
+        ) {
             PhoenixWindow(
                 title = "📁 Files",
                 offset = filesOffset,
                 zIndex = filesZ,
                 onFocus = { bringToFront("files") },
-                onOffsetChange = { filesOffset = it },
+                onOffsetChange = {
+                    filesX = it.x
+                    filesY = it.y
+                },
                 onClose = { showFilesWindow = false }
             ) {
                 Text("📂 Downloads")
@@ -123,14 +216,21 @@ fun DesktopScreen() {
             }
         }
 
-        // Browser Window
-        if (showBrowserWindow) {
+        // Browser
+        AnimatedVisibility(
+            visible = showBrowserWindow,
+            enter = fadeIn() + scaleIn(initialScale = 0.92f),
+            exit = fadeOut() + scaleOut(targetScale = 0.92f)
+        ) {
             PhoenixWindow(
                 title = "🌐 Browser",
                 offset = browserOffset,
                 zIndex = browserZ,
                 onFocus = { bringToFront("browser") },
-                onOffsetChange = { browserOffset = it },
+                onOffsetChange = {
+                    browserX = it.x
+                    browserY = it.y
+                },
                 onClose = { showBrowserWindow = false }
             ) {
                 Text("🔎 Search the web")
@@ -141,14 +241,21 @@ fun DesktopScreen() {
             }
         }
 
-        // Settings Window
-        if (showSettingsWindow) {
+        // Settings
+        AnimatedVisibility(
+            visible = showSettingsWindow,
+            enter = fadeIn() + scaleIn(initialScale = 0.92f),
+            exit = fadeOut() + scaleOut(targetScale = 0.92f)
+        ) {
             PhoenixWindow(
                 title = "⚙️ Settings",
                 offset = settingsOffset,
                 zIndex = settingsZ,
                 onFocus = { bringToFront("settings") },
-                onOffsetChange = { settingsOffset = it },
+                onOffsetChange = {
+                    settingsX = it.x
+                    settingsY = it.y
+                },
                 onClose = { showSettingsWindow = false }
             ) {
                 Text("🎨 Appearance")
@@ -161,33 +268,74 @@ fun DesktopScreen() {
             }
         }
 
-        // Floating taskbar
+        // Adaptive Taskbar
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(20.dp)
-                .shadow(20.dp, RoundedCornerShape(28.dp)),
-            shape = RoundedCornerShape(28.dp),
+                .padding(
+                    horizontal = if (isLandscape) 32.dp else 20.dp,
+                    vertical = if (isLandscape) 16.dp else 20.dp
+                )
+                .width(
+                    if (isLandscape)
+                        screenWidth * 0.65f
+                    else
+                        screenWidth * 0.88f
+                )
+                .shadow(
+                    elevation = if (isLandscape) 28.dp else 20.dp,
+                    shape = RoundedCornerShape(if (isLandscape) 32.dp else 28.dp)
+                ),
+            shape = RoundedCornerShape(if (isLandscape) 32.dp else 28.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
 
             Row(
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = if (isLandscape) 28.dp else 24.dp,
+                        vertical = if (isLandscape) 12.dp else 14.dp
+                    ),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
 
-                Text("🏠", fontSize = 22.sp)
-                Text("🔍", fontSize = 22.sp)
-                Text("📂", fontSize = 22.sp)
-                Text("🤖", fontSize = 22.sp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(
+                        if (isLandscape) 22.dp else 18.dp
+                    ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
 
-                Spacer(modifier = Modifier.width(16.dp))
+                    Text("🏠", fontSize = if (isLandscape) 24.sp else 22.sp)
+                    Text("🔍", fontSize = if (isLandscape) 24.sp else 22.sp)
+                    Text("📂", fontSize = if (isLandscape) 24.sp else 22.sp)
+                    Text("🤖", fontSize = if (isLandscape) 24.sp else 22.sp)
+                }
 
-                Text(
-                    text = "10:45 PM",
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(
+                        if (isLandscape) 16.dp else 12.dp
+                    ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+
+                    Text(
+                        text = if (isCharging)
+                            "⚡ $batteryPercent%"
+                        else
+                            "🔋 $batteryPercent%",
+                        fontSize = if (isLandscape) 15.sp else 14.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Text(
+                        text = time,
+                        fontSize = if (isLandscape) 15.sp else 14.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
         }
     }
@@ -204,10 +352,8 @@ fun PhoenixWindow(
     content: @Composable ColumnScope.() -> Unit
 ) {
 
-    // Local state for smooth unrestricted dragging
     var localOffset by remember { mutableStateOf(offset) }
 
-    // Keep local state synced with parent
     LaunchedEffect(offset) {
         localOffset = offset
     }
@@ -234,15 +380,12 @@ fun PhoenixWindow(
                 ) {
                     onFocus()
                 },
-
             shape = RoundedCornerShape(24.dp),
-
             color = MaterialTheme.colorScheme.surface
         ) {
 
             Column {
 
-                // Draggable title bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -264,9 +407,7 @@ fun PhoenixWindow(
                             )
                         }
                         .padding(16.dp),
-
                     horizontalArrangement = Arrangement.SpaceBetween,
-
                     verticalAlignment = Alignment.CenterVertically
                 ) {
 
