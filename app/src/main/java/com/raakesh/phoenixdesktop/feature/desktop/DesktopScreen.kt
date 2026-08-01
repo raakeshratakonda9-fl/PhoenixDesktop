@@ -192,6 +192,7 @@ var settingsZ by rememberSaveable { mutableStateOf(3f) }
         // Files
          AnimatedVisibility(
             visible = showFilesWindow,
+             modifier = Modifier.zIndex(filesZ),
             enter = fadeIn() + scaleIn(initialScale = 0.92f),
             exit = fadeOut() + scaleOut(targetScale = 0.92f)
         ) {
@@ -219,6 +220,7 @@ var settingsZ by rememberSaveable { mutableStateOf(3f) }
         // Browser
         AnimatedVisibility(
             visible = showBrowserWindow,
+            modifier = Modifier.zIndex(browserZ),
             enter = fadeIn() + scaleIn(initialScale = 0.92f),
             exit = fadeOut() + scaleOut(targetScale = 0.92f)
         ) {
@@ -244,6 +246,7 @@ var settingsZ by rememberSaveable { mutableStateOf(3f) }
         // Settings
         AnimatedVisibility(
             visible = showSettingsWindow,
+            modifier = Modifier.zIndex(settingsZ),
             enter = fadeIn() + scaleIn(initialScale = 0.92f),
             exit = fadeOut() + scaleOut(targetScale = 0.92f)
         ) {
@@ -359,9 +362,7 @@ fun PhoenixWindow(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .zIndex(zIndex)
+        modifier = Modifier.fillMaxSize()
     ) {
 
         Surface(
