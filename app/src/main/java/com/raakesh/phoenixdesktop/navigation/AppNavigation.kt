@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.raakesh.phoenixdesktop.feature.desktop.DesktopScreen
 import com.raakesh.phoenixdesktop.feature.diagnostics.DiagnosticsScreen
 import com.raakesh.phoenixdesktop.feature.home.HomeScreen
 
@@ -21,6 +22,9 @@ fun AppNavigation() {
             HomeScreen(
                 onDiagnosticsClick = {
                     navController.navigate(Screen.Diagnostics.route)
+                },
+                onDesktopClick = {
+                    navController.navigate(Screen.Desktop.route)
                 }
             )
         }
@@ -31,6 +35,10 @@ fun AppNavigation() {
                     navController.popBackStack()
                 }
             )
+        }
+
+        composable(Screen.Desktop.route) {
+            DesktopScreen()
         }
     }
 }
