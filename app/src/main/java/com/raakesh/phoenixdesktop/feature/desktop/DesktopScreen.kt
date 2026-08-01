@@ -88,19 +88,24 @@ fun DesktopScreen() {
     var showBrowserWindow by rememberSaveable { mutableStateOf(false) }
     var showSettingsWindow by rememberSaveable { mutableStateOf(false) }
 
+    // Minimized states
+    var filesMinimized by rememberSaveable { mutableStateOf(false) }
+    var browserMinimized by rememberSaveable { mutableStateOf(false) }
+    var settingsMinimized by rememberSaveable { mutableStateOf(false) }
+
     // Window positions
     var filesX by rememberSaveable { mutableStateOf(40f) }
-var filesY by rememberSaveable { mutableStateOf(80f) }
+    var filesY by rememberSaveable { mutableStateOf(80f) }
 
-var browserX by rememberSaveable { mutableStateOf(140f) }
-var browserY by rememberSaveable { mutableStateOf(140f) }
+    var browserX by rememberSaveable { mutableStateOf(140f) }
+    var browserY by rememberSaveable { mutableStateOf(140f) }
 
-var settingsX by rememberSaveable { mutableStateOf(240f) }
-var settingsY by rememberSaveable { mutableStateOf(200f) }
+    var settingsX by rememberSaveable { mutableStateOf(240f) }
+    var settingsY by rememberSaveable { mutableStateOf(200f) }
 
-val filesOffset = Offset(filesX, filesY)
-val browserOffset = Offset(browserX, browserY)
-val settingsOffset = Offset(settingsX, settingsY)
+    val filesOffset = Offset(filesX, filesY)
+    val browserOffset = Offset(browserX, browserY)
+    val settingsOffset = Offset(settingsX, settingsY)
 
     // Keep windows inside screen after orientation changes
     LaunchedEffect(configuration.orientation) {
@@ -124,8 +129,8 @@ val settingsOffset = Offset(settingsX, settingsY)
 
     // Z order
     var filesZ by rememberSaveable { mutableStateOf(1f) }
-var browserZ by rememberSaveable { mutableStateOf(2f) }
-var settingsZ by rememberSaveable { mutableStateOf(3f) }
+    var browserZ by rememberSaveable { mutableStateOf(2f) }
+    var settingsZ by rememberSaveable { mutableStateOf(3f) }
 
     fun bringToFront(window: String) {
         val maxZ = maxOf(filesZ, browserZ, settingsZ) + 1f
@@ -168,6 +173,7 @@ var settingsZ by rememberSaveable { mutableStateOf(3f) }
                     label = "Files"
                 ) {
                     showFilesWindow = true
+                    filesMinimized = false
                     bringToFront("files")
                 }
 
@@ -176,6 +182,7 @@ var settingsZ by rememberSaveable { mutableStateOf(3f) }
                     label = "Browser"
                 ) {
                     showBrowserWindow = true
+                    browserMinimized = false
                     bringToFront("browser")
                 }
 
@@ -184,15 +191,16 @@ var settingsZ by rememberSaveable { mutableStateOf(3f) }
                     label = "Settings"
                 ) {
                     showSettingsWindow = true
+                    settingsMinimized = false
                     bringToFront("settings")
                 }
             }
         }
 
         // Files
-         AnimatedVisibility(
-            visible = showFilesWindow,
-             modifier = Modifier.zIndex(filesZ),
+        AnimatedVisibility(
+            visible = showFilesWindow && !filesMinimized,
+            modifier = Modifier.zIndex(filesZ),
             enter = fadeIn() + scaleIn(initialScale = 0.92f),
             exit = fadeOut() + scaleOut(targetScale = 0.92f)
         ) {
@@ -205,6 +213,7 @@ var settingsZ by rememberSaveable { mutableStateOf(3f) }
                     filesX = it.x
                     filesY = it.y
                 },
+                onMinimize = { filesMinimized = true },
                 onClose = { showFilesWindow = false }
             ) {
                 Text("📂 Downloads")
@@ -219,7 +228,7 @@ var settingsZ by rememberSaveable { mutableStateOf(3f) }
 
         // Browser
         AnimatedVisibility(
-            visible = showBrowserWindow,
+            visible = showBrowserWindow && !browserMinimized,
             modifier = Modifier.zIndex(browserZ),
             enter = fadeIn() + scaleIn(initialScale = 0.92f),
             exit = fadeOut() + scaleOut(targetScale = 0.92f)
@@ -233,6 +242,7 @@ var settingsZ by rememberSaveable { mutableStateOf(3f) }
                     browserX = it.x
                     browserY = it.y
                 },
+                onMinimize = { browserMinimized = true },
                 onClose = { showBrowserWindow = false }
             ) {
                 Text("🔎 Search the web")
@@ -245,7 +255,7 @@ var settingsZ by rememberSaveable { mutableStateOf(3f) }
 
         // Settings
         AnimatedVisibility(
-            visible = showSettingsWindow,
+            visible = showSettingsWindow && !settingsMinimized,
             modifier = Modifier.zIndex(settingsZ),
             enter = fadeIn() + scaleIn(initialScale = 0.92f),
             exit = fadeOut() + scaleOut(targetScale = 0.92f)
@@ -259,6 +269,7 @@ var settingsZ by rememberSaveable { mutableStateOf(3f) }
                     settingsX = it.x
                     settingsY = it.y
                 },
+                onMinimize = { settingsMinimized = true },
                 onClose = { showSettingsWindow = false }
             ) {
                 Text("🎨 Appearance")
@@ -315,6 +326,37 @@ var settingsZ by rememberSaveable { mutableStateOf(3f) }
                     Text("🔍", fontSize = if (isLandscape) 24.sp else 22.sp)
                     Text("📂", fontSize = if (isLandscape) 24.sp else 22.sp)
                     Text("🤖", fontSize = if (isLandscape) 24.sp else 22.sp)
+
+                    if (showFilesWindow) {
+                        RunningAppIcon(
+                            emoji = "📁",
+                            active = !filesMinimized,
+                            isLandscape = isLandscape
+                        ) {
+                            filesMinimized = false
+                            bringToFront("files")
+                        }
+                    }
+                    if (showBrowserWindow) {
+                        RunningAppIcon(
+                            emoji = "🌐",
+                            active = !browserMinimized,
+                            isLandscape = isLandscape
+                        ) {
+                            browserMinimized = false
+                            bringToFront("browser")
+                        }
+                    }
+                    if (showSettingsWindow) {
+                        RunningAppIcon(
+                            emoji = "⚙️",
+                            active = !settingsMinimized,
+                            isLandscape = isLandscape
+                        ) {
+                            settingsMinimized = false
+                            bringToFront("settings")
+                        }
+                    }
                 }
 
                 Row(
@@ -351,6 +393,7 @@ fun PhoenixWindow(
     zIndex: Float,
     onFocus: () -> Unit,
     onOffsetChange: (Offset) -> Unit,
+    onMinimize: () -> Unit,
     onClose: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -418,10 +461,17 @@ fun PhoenixWindow(
                         color = MaterialTheme.colorScheme.primary
                     )
 
-                    Text(
-                        text = "✕",
-                        modifier = Modifier.clickable { onClose() }
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text(
+                            text = "—",
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { onMinimize() }
+                        )
+                        Text(
+                            text = "✕",
+                            modifier = Modifier.clickable { onClose() }
+                        )
+                    }
                 }
 
                 Divider()
@@ -471,6 +521,36 @@ fun DesktopIcon(
         Text(
             text = label,
             color = MaterialTheme.colorScheme.onBackground
+        )
+    }
+}
+
+@Composable
+fun RunningAppIcon(
+    emoji: String,
+    active: Boolean,
+    isLandscape: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clickable { onClick() }
+    ) {
+        Text(
+            text = emoji,
+            fontSize = if (isLandscape) 24.sp else 22.sp
+        )
+        Box(
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(4.dp)
+                .background(
+                    color = if (active)
+                        MaterialTheme.colorScheme.primary
+                    else
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                    shape = RoundedCornerShape(50)
+                )
         )
     }
 }
